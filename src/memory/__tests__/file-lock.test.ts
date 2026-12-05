@@ -758,6 +758,7 @@ describe("withFileLock", () => {
     function stageSuccessorAndFailRestore(
       failures: number,
       code: string,
+      onRestore?: (attempts: number) => void,
     ): () => number {
       const realRename = fs.rename;
       let staged = false;
@@ -770,6 +771,7 @@ describe("withFileLock", () => {
         }
         if (String(from).endsWith(".stale") && to === lockPath) {
           restores += 1;
+          onRestore?.(restores);
           if (restores <= failures) {
             throw Object.assign(new Error(code), { code });
           }
@@ -843,7 +845,26 @@ describe("withFileLock", () => {
       await writeStaleLock();
       vi.spyOn(console, "error").mockImplementation(() => {});
       vi.spyOn(process, "platform", "get").mockReturnValue("win32");
-      const restores = stageSuccessorAndFailRestore(Infinity, "EPERM");
+      // restoreLock stops retrying once half of staleMs has passed since the
+      // guard was taken, read from the wall clock. On a loaded Windows runner
+      // the first refusal alone can outlast that window, and the acquisition
+      // then failed after a single put-back (#5819). The clock is driven here
+      // instead, so the window ends after a fixed number of refusals and the
+      // run takes as long as the disk needs rather than as long as the window
+      // allows. Timeouts stay real.
+      const clock = { now: Date.now() };
+      vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+      const restores = stageSuccessorAndFailRestore(
+        Infinity,
+        "EPERM",
+        (attempts) => {
+          // Past half of staleMs, where restoreLock gives up. Moving the clock
+          // on the second refusal is what ends the retry loop, not the timing.
+          if (attempts === 2) {
+            clock.now += 1_000;
+          }
+        },
+      );
       const operation = vi.fn(async () => "ran");
 
       const error: unknown = await withFileLock(lockPath, operation, {
