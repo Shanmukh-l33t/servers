@@ -1609,7 +1609,10 @@ export class KnowledgeGraphManager {
           missingEntities.push(d.entityName);
         }
       });
-      await this.saveGraph(graph, unreadable, undefined, mode);
+      // A delete that matched nothing leaves the file as it is (#5865).
+      if (deletedCount > 0) {
+        await this.saveGraph(graph, unreadable, undefined, mode);
+      }
       return { deletedCount, missingEntities };
     });
   }
@@ -1632,7 +1635,9 @@ export class KnowledgeGraphManager {
       graph.relations = graph.relations.filter(
         (r) => !toDelete.has(relationKey(r)),
       );
-      await this.saveGraph(graph, unreadable, undefined, mode);
+      if (deletedCount > 0) {
+        await this.saveGraph(graph, unreadable, undefined, mode);
+      }
       return { deletedCount };
     });
   }
