@@ -79,6 +79,19 @@ describe("completable-prompt", () => {
 });
 
 describe("resource-prompt", () => {
+  /** The error a prompts/get call is rejected with. */
+  async function rejectionOf(args: Record<string, string>) {
+    try {
+      await session.client.getPrompt({
+        name: "resource-prompt",
+        arguments: args,
+      });
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected the resource-prompt call to be rejected");
+  }
+
   it("embeds a text resource", async () => {
     const result = await session.client.getPrompt({
       name: "resource-prompt",
@@ -117,26 +130,24 @@ describe("resource-prompt", () => {
     });
   });
 
-  it("rejects an unknown resource type", async () => {
-    await expect(
-      session.client.getPrompt({
-        name: "resource-prompt",
-        arguments: { resourceType: "Video", resourceId: "1" },
-      }),
-    ).rejects.toThrow("Invalid resourceType: Video. Must be Text or Blob.");
+  it("rejects an unknown resource type as Invalid params", async () => {
+    expect(
+      await rejectionOf({ resourceType: "Video", resourceId: "1" }),
+    ).toMatchObject({
+      code: -32602,
+      message: "Invalid resourceType: Video. Must be Text or Blob.",
+    });
   });
 
   it.each(["0", "-3", "1.5", "abc"])(
-    "rejects resource id %s",
+    "rejects resource id %s as Invalid params",
     async (resourceId) => {
-      await expect(
-        session.client.getPrompt({
-          name: "resource-prompt",
-          arguments: { resourceType: "Text", resourceId },
-        }),
-      ).rejects.toThrow(
-        `Invalid resourceId: ${resourceId}. Must be a finite positive integer.`,
-      );
+      expect(
+        await rejectionOf({ resourceType: "Text", resourceId }),
+      ).toMatchObject({
+        code: -32602,
+        message: `Invalid resourceId: ${resourceId}. Must be a finite positive integer.`,
+      });
     },
   );
 });
