@@ -798,6 +798,14 @@ def test_git_create_branch_from_sha_keeps_existing_branch_check(test_repository)
         git_create_branch(test_repository, "taken", sha)
 
 
+def test_git_create_branch_rejects_reserved_head(test_repository):
+    # `git branch HEAD` rejects the reserved name; GitPython's create_head
+    # accepts it and writes refs/heads/HEAD, which hijacks HEAD lookups.
+    with pytest.raises(ValueError, match="Invalid branch name: 'HEAD'"):
+        git_create_branch(test_repository, "HEAD")
+    assert not (Path(test_repository.git_dir) / "refs" / "heads" / "HEAD").exists()
+
+
 def test_git_show(test_repository):
     file_path = Path(test_repository.working_dir) / "show_test.txt"
     file_path.write_text("show content")

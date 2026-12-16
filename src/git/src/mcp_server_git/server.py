@@ -573,6 +573,14 @@ def git_create_branch(
         raise FlagInjectionError(
             f"Invalid base branch: '{base_branch}' - cannot start with '-'"
         )
+    # Match `git branch`, which rejects reserved ref names such as HEAD and
+    # malformed names that GitPython's create_head would write under refs/heads.
+    try:
+        repo.git.check_ref_format("--branch", branch_name)
+    except git.GitCommandError as e:
+        raise ValueError(
+            f"Invalid branch name: '{branch_name}' - not a valid git branch name"
+        ) from e
     # The base is a reference (a branch, tag or remote-tracking ref) when one
     # has that name, otherwise any commit-ish (a SHA, `HEAD~2`). With no base,
     # it is the current branch, or the current commit on a detached HEAD, where

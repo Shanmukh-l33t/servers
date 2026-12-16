@@ -915,6 +915,18 @@ async def test_git_create_branch_existing_name_at_same_commit_is_error(
     )
 
 
+async def test_git_create_branch_reserved_name_is_error(repo: git.Repo):
+    assert await call(
+        None,
+        "git_create_branch",
+        {"repo_path": str(root_of(repo)), "branch_name": "HEAD"},
+    ) == tool_error(
+        "git_create_branch",
+        "Invalid branch name: 'HEAD' - not a valid git branch name",
+    )
+    assert not any(head.name == "HEAD" for head in repo.heads)
+
+
 async def test_git_create_branch_name_matching_list_attribute(repo: git.Repo):
     # The existence check compares head names, so a new branch named like an
     # attribute of GitPython's IterableList ("append") is still created.
