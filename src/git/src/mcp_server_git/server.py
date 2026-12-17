@@ -513,7 +513,10 @@ def git_add(repo: git.Repo, files: list[str]) -> str:
 
 def git_reset(repo: git.Repo) -> str:
     if repo.head.is_valid():
-        repo.index.reset()
+        # --mixed is `git reset`: it also ends an in-progress merge or
+        # cherry-pick (#5973), which index.reset() leaves behind, and it does
+        # not touch the working tree.
+        repo.git.reset("--mixed", "HEAD")
     else:
         # Unborn branch (#5742): there is no HEAD tree to read back, so
         # index.reset() fails. Resetting to nothing empties the index, as

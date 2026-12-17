@@ -24,6 +24,7 @@ import anyio
 import git
 import pytest
 from conftest import connect, make_repo, text_result, tool_error, wire
+from git.exc import GitCommandError
 from mcp.client.session import ClientRequestContext
 from mcp.shared.exceptions import MCPError
 from mcp.shared.memory import create_client_server_memory_streams
@@ -705,6 +706,62 @@ async def test_git_reset_on_an_unborn_branch(tmp_path: Path):
         assert result == text_result("All staged changes reset")
     finally:
         unborn.close()
+
+
+async def test_git_reset_ends_an_in_progress_merge(repo: git.Repo):
+    """A reset is `git reset` (#5973): with a conflicted merge in progress it
+    clears MERGE_HEAD and MERGE_MSG, so a later git_commit with nothing staged
+    cannot record a merge commit that brings in the unmerged branch."""
+    root = root_of(repo)
+    repo.git.checkout("-b", "feature")
+    (root / "test.txt").write_text("feature\n", newline="\n")
+    repo.index.add(["test.txt"])
+    repo.index.commit("feature side")
+    repo.git.checkout("main")
+    (root / "test.txt").write_text("main\n", newline="\n")
+    repo.index.add(["test.txt"])
+    repo.index.commit("main side")
+    with pytest.raises(GitCommandError):
+        repo.git.merge("feature")
+    git_dir = Path(repo.git_dir)
+    assert (git_dir / "MERGE_HEAD").exists()
+
+    result = await call(None, "git_reset", {"repo_path": str(root)})
+
+    assert result == text_result("All staged changes reset")
+    assert not (git_dir / "MERGE_HEAD").exists()
+    assert not (git_dir / "MERGE_MSG").exists()
+    before = repo.head.commit
+    commit = await call(
+        None, "git_commit", {"repo_path": str(root), "message": "conclude the merge"}
+    )
+    assert commit == tool_error(
+        "git_commit",
+        "No changes staged for commit. Use git_add to stage changes first; "
+        "git_status shows what is currently staged.",
+    )
+    assert repo.head.commit == before
+
+
+async def test_git_reset_ends_an_in_progress_cherry_pick(repo: git.Repo):
+    root = root_of(repo)
+    repo.git.checkout("-b", "feature")
+    (root / "test.txt").write_text("feature\n", newline="\n")
+    repo.index.add(["test.txt"])
+    repo.index.commit("feature side")
+    repo.git.checkout("main")
+    (root / "test.txt").write_text("main\n", newline="\n")
+    repo.index.add(["test.txt"])
+    repo.index.commit("main side")
+    with pytest.raises(GitCommandError):
+        repo.git.cherry_pick("feature")
+    git_dir = Path(repo.git_dir)
+    assert (git_dir / "CHERRY_PICK_HEAD").exists()
+
+    result = await call(None, "git_reset", {"repo_path": str(root)})
+
+    assert result == text_result("All staged changes reset")
+    assert not (git_dir / "CHERRY_PICK_HEAD").exists()
 
 
 # --------------------------------------------------------------------------
