@@ -619,13 +619,19 @@ def git_checkout(repo: git.Repo, branch_name: str) -> str:
         raise FlagInjectionError(
             f"Invalid branch name: '{branch_name}' - cannot start with '-'"
         )
-    repo.rev_parse(
-        branch_name
-    )  # Validates branch_name is a real git ref, throws BadName if not
+    # Validate with git itself: GitPython's `rev_parse` accepts a `<sha>-dirty`
+    # describe suffix git does not, and `git checkout` then reads that name as a
+    # pathspec and restores the file over uncommitted edits (#5972). Git rejects
+    # a non-revision with BadName, as `rev_parse` did before.
+    try:
+        repo.git.rev_parse("--verify", "--quiet", f"{branch_name}^{{commit}}")
+    except git.GitCommandError:
+        raise BadName(branch_name) from None
     # --quiet: the reply below does not use git's output, and without it git
     # also looks inside each checked-out submodule of the new branch for local
-    # changes, where the server treats a submodule as one entry.
-    repo.git.checkout("--quiet", branch_name)
+    # changes, where the server treats a submodule as one entry. The trailing --
+    # ends the revision, so the name can never be taken as a pathspec.
+    repo.git.checkout("--quiet", branch_name, "--")
     # rev_parse accepts any revision, so branch_name may have been a sha, tag or
     # remote-tracking ref rather than a branch. Report what actually happened instead of
     # claiming a branch switch; a detached HEAD is easy to commit onto by mistake.

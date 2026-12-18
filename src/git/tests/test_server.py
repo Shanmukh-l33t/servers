@@ -87,6 +87,23 @@ def test_git_checkout_branch_name_still_reports_branch(test_repository):
     assert result == "Switched to branch 'attached-checkout'"
 
 
+def test_git_checkout_rejects_dirty_describe_suffix_pathspec(test_repository):
+    """A <short-sha>-dirty file name is a pathspec to git, not a revision: refuse it
+    without restoring the tracked file over its uncommitted edits."""
+    short = test_repository.git.rev_parse("--short=7", "HEAD")
+    dirty_name = f"{short}-dirty"
+    dirty_path = Path(test_repository.working_dir) / dirty_name
+    dirty_path.write_text("committed\n")
+    test_repository.index.add([dirty_name])
+    test_repository.index.commit("add dirty-named file")
+    dirty_path.write_text("UNCOMMITTED WORK\n")
+
+    with pytest.raises(BadName):
+        git_checkout(test_repository, dirty_name)
+
+    assert dirty_path.read_text() == "UNCOMMITTED WORK\n"
+
+
 def test_git_branch_local(test_repository):
     test_repository.git.branch("new-branch-local")
     result = git_branch(test_repository, "local")
