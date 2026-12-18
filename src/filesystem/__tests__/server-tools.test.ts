@@ -1161,6 +1161,24 @@ describe("edit_file", () => {
       );
     });
 
+    it("reindents space-indented newText when oldText mixes a tab (#5975)", async () => {
+      await fs.writeFile(file, "def f():\n    x\n    y\n    z\n");
+      await call(client, "edit_file", {
+        path: file,
+        edits: [
+          {
+            oldText: "x\n\ty\nz\n",
+            newText: "x\n        y\nz\n",
+          },
+        ],
+      });
+      // The 8-space newText line is two 4-space levels, against a one-tab
+      // oldText line, so it gains one level over the file line's 4 spaces.
+      expect(await fs.readFile(file, "utf-8")).toBe(
+        "def f():\n    x\n        y\n    z\n",
+      );
+    });
+
     it("keeps the file's indentation when oldText indents with a different width", async () => {
       await fs.writeFile(file, "    if (a) {\n        b();\n    }\n");
       await call(client, "edit_file", {

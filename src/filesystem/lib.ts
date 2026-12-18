@@ -1472,6 +1472,16 @@ function leadingWhitespace(line: string): string {
   return line.slice(0, line.length - line.trimStart().length);
 }
 
+function indentLevels(indent: string, spaceUnit: string): number {
+  let levels = 0;
+  let spaces = 0;
+  for (const char of indent) {
+    if (char === "\t") levels += 1;
+    else spaces += 1;
+  }
+  return levels + spaces / spaceUnit.length;
+}
+
 /**
  * The indentation unit of some lines: a tab when any indented line starts
  * with one, otherwise the narrowest run of leading spaces, or "" when no line
@@ -1513,7 +1523,14 @@ function reindentLine(
   const newIndent = leadingWhitespace(line);
   const delta = newIndent.length - leadingWhitespace(oldLine).length;
   if (editUnit && fileUnit && (editUnit === "\t") !== (fileUnit === "\t")) {
-    const levels = Math.trunc(delta / editUnit.length);
+    // Count each indent by its own characters: a tab is one level, spaces are
+    // levels of the file's space unit when the file uses spaces, otherwise of
+    // the edit's space unit (a global editUnit can come from another line).
+    const spaceUnit = fileUnit === "\t" ? editUnit : fileUnit;
+    const levels = Math.trunc(
+      indentLevels(newIndent, spaceUnit) -
+        indentLevels(leadingWhitespace(oldLine), spaceUnit),
+    );
     const indent =
       levels >= 0
         ? fileIndent + fileUnit.repeat(levels)
