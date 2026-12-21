@@ -3,7 +3,7 @@ import fs from "fs/promises";
 import type { Dirent, Stats } from "fs";
 import path from "path";
 import { StringDecoder } from "string_decoder";
-import { createTwoFilesPatch, diffLines } from "diff";
+import { formatPatch, structuredPatch, type StructuredPatchHunk } from "diff";
 import { minimatch } from "minimatch";
 import {
   assertRepresentableRequestPath,
@@ -287,16 +287,16 @@ export function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n/g, "\n");
 }
 
-export function createUnifiedDiff(
+function createUnifiedPatch(
   originalContent: string,
   newContent: string,
   filepath: string = "file",
-): string {
+) {
   // Ensure consistent line endings for diff
   const normalizedOriginal = normalizeLineEndings(originalContent);
   const normalizedNew = normalizeLineEndings(newContent);
 
-  return createTwoFilesPatch(
+  return structuredPatch(
     filepath,
     filepath,
     normalizedOriginal,
@@ -304,6 +304,14 @@ export function createUnifiedDiff(
     "original",
     "modified",
   );
+}
+
+export function createUnifiedDiff(
+  originalContent: string,
+  newContent: string,
+  filepath: string = "file",
+): string {
+  return formatPatch(createUnifiedPatch(originalContent, newContent, filepath));
 }
 
 // Helper function to resolve relative paths against allowed directories
@@ -1526,9 +1534,9 @@ function lineBreaksOf(rawText: string): LineBreaks {
 
 /**
  * The line breaks of `edited`, carried over from `breaks`, the breaks of
- * `original` (both LF-normalized), through the same line diff that
- * createUnifiedDiff shows (#5909). So every change to a line ending is a
- * change the returned diff shows, whichever way the edits matched:
+ * `original` (both LF-normalized), through the hunks of the same patch the
+ * call returns (#5909, #6011). So every change to a line ending is a change
+ * the returned diff shows, whichever way the edits matched:
  *
  * - a line the diff keeps keeps its own ending, even when oldText and newText
  *   both repeat it as context;
@@ -1540,7 +1548,7 @@ function lineBreaksOf(rawText: string): LineBreaks {
  * No spread: an edit can add more lines than a call takes arguments.
  */
 function carryLineBreaks(
-  original: string,
+  hunks: StructuredPatchHunk[],
   edited: string,
   breaks: LineBreaks,
 ): LineBreaks {
@@ -1557,17 +1565,26 @@ function carryLineBreaks(
     removed = 0;
     added = 0;
   };
-  for (const change of diffLines(original, edited)) {
-    if (change.removed) {
-      removed += change.count;
-    } else if (change.added) {
-      added += change.count;
-    } else {
-      endRun();
-      for (let k = 0; k < change.count; k++) carried.push(breaks[from++]);
+  const keepOldLines = (count: number) => {
+    endRun();
+    for (let k = 0; k < count; k++) carried.push(breaks[from++]);
+  };
+  let oldLine = 1;
+  for (const hunk of hunks) {
+    keepOldLines(hunk.oldStart - oldLine);
+    for (const line of hunk.lines) {
+      if (line[0] === "-") {
+        removed++;
+      } else if (line[0] === "+") {
+        added++;
+      } else if (line[0] === " ") {
+        keepOldLines(1);
+      }
+      // "\\ No newline at end of file" marks no line.
     }
+    oldLine = hunk.oldStart + hunk.oldLines;
   }
-  endRun();
+  keepOldLines(breaks.length - from);
   // The last line of `edited` has a break only when it ends with one.
   carried.length = countBreaks(edited);
   return carried;
@@ -2061,14 +2078,16 @@ async function applyFileEditsInTurn(
     }
   }
 
-  // Create unified diff
-  const diff = createUnifiedDiff(content, modifiedContent, filePath);
+  // One diff per call: the returned patch and the carried line endings read
+  // the same hunks (#6011).
+  const patch = createUnifiedPatch(content, modifiedContent, filePath);
+  const diff = formatPatch(patch);
 
   // Write the file back with the line endings it was read with (#4991,
   // #5829), carried through the diff above (#5909).
   modifiedContent = withLineBreaks(
     modifiedContent,
-    carryLineBreaks(content, modifiedContent, breaks),
+    carryLineBreaks(patch.hunks, modifiedContent, breaks),
     eol,
   );
 
