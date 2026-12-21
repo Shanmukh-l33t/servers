@@ -2317,8 +2317,14 @@ export async function searchFilesWithValidation(
       visit();
 
       // Use glob matching for the search pattern. Outside the guarded block
-      // below, so a pattern minimatch refuses (too long) fails the search.
-      const matched = minimatch(relativePath, pattern, { dot: true });
+      // below, so a pattern minimatch refuses (too long) fails the search. A
+      // leading # or ! is part of a literal filename, not a minimatch comment
+      // or negation rule (#6013).
+      const matched = minimatch(relativePath, pattern, {
+        dot: true,
+        nocomment: true,
+        nonegate: true,
+      });
 
       // Only validation is guarded: an entry refused by validatePath (outside
       // the allowed directories, a dangling link) is skipped silently. A
