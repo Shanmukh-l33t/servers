@@ -4,7 +4,7 @@ import type { Dirent, Stats } from "fs";
 import path from "path";
 import { StringDecoder } from "string_decoder";
 import { createTwoFilesPatch, diffLines } from "diff";
-import { minimatch } from "minimatch";
+import { escape, minimatch } from "minimatch";
 import {
   assertRepresentableRequestPath,
   normalizePathFormat,
@@ -2246,10 +2246,14 @@ export function isExcludedPath(
           }))
       );
     }
+    // A bare name is a literal name, not a glob: escape its metacharacters so
+    // directories such as `[id]` or `(group)` match themselves.
+    const literal = escape(pattern);
+    const literalOptions = { dot: true, nonegate: true, nocomment: true };
     return (
-      minimatch(relativePath, pattern, { dot: true }) ||
-      minimatch(relativePath, `**/${pattern}`, { dot: true }) ||
-      minimatch(relativePath, `**/${pattern}/**`, { dot: true })
+      minimatch(relativePath, literal, literalOptions) ||
+      minimatch(relativePath, `**/${literal}`, literalOptions) ||
+      minimatch(relativePath, `**/${literal}/**`, literalOptions)
     );
   });
 }

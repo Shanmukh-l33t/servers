@@ -172,6 +172,17 @@ describe("isExcludedPath", () => {
     expect(isExcludedPath(p("a/debug.log"), ["**/*.log"])).toBe(true);
   });
 
+  it("matches names containing glob metacharacters literally", () => {
+    for (const name of ["[id]", "(group)", "#hash", "!bang", "a?b", "{x}"]) {
+      expect(isExcludedPath(name, [name])).toBe(true);
+      expect(isExcludedPath(p(`routes/${name}/page.ts`), [name])).toBe(true);
+      expect(isExcludedPath(p(`routes/${name}/page.ts`), ["other"])).toBe(
+        false,
+      );
+    }
+    expect(isExcludedPath(p("routes/123/page.ts"), ["[id]"])).toBe(false);
+  });
+
   it("excludes nothing for an empty list", () => {
     expect(isExcludedPath("anything", [])).toBe(false);
   });
