@@ -1281,6 +1281,15 @@ READ_ONLY = ToolAnnotations(
     open_world_hint=False,
 )
 
+# Git refreshes the index before status and diff, running core.fsmonitor and
+# clean filters that a repository's configuration names, so readOnlyHint is
+# left out.
+RUNS_REPO_PROGRAMS = ToolAnnotations(
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+
 
 def writes(*, destructive: bool, idempotent: bool) -> ToolAnnotations:
     return ToolAnnotations(
@@ -1534,7 +1543,7 @@ def create_server(repository: Path | None) -> MCPServer:
     @server.tool(
         name=GitTools.STATUS.value,
         description="Shows the working tree status",
-        annotations=READ_ONLY,
+        annotations=RUNS_REPO_PROGRAMS,
         structured_output=False,
     )
     @reports_failures
@@ -1544,7 +1553,7 @@ def create_server(repository: Path | None) -> MCPServer:
     @server.tool(
         name=GitTools.DIFF_UNSTAGED.value,
         description="Shows changes in the working directory that are not yet staged",
-        annotations=READ_ONLY,
+        annotations=RUNS_REPO_PROGRAMS,
         structured_output=False,
     )
     @reports_failures
@@ -1557,7 +1566,7 @@ def create_server(repository: Path | None) -> MCPServer:
     @server.tool(
         name=GitTools.DIFF_STAGED.value,
         description="Shows changes that are staged for commit",
-        annotations=READ_ONLY,
+        annotations=RUNS_REPO_PROGRAMS,
         structured_output=False,
     )
     @reports_failures
@@ -1570,7 +1579,7 @@ def create_server(repository: Path | None) -> MCPServer:
     @server.tool(
         name=GitTools.DIFF.value,
         description="Shows differences between branches or commits, or across a revision range (main..feature, main...feature)",
-        annotations=READ_ONLY,
+        annotations=RUNS_REPO_PROGRAMS,
         structured_output=False,
     )
     @reports_failures
@@ -1600,7 +1609,7 @@ def create_server(repository: Path | None) -> MCPServer:
             "without any file content, for unstaged changes, staged changes, "
             "or a revision or revision range. Untracked files are not listed"
         ),
-        annotations=READ_ONLY,
+        annotations=RUNS_REPO_PROGRAMS,
     )
     @reports_failures
     def diff_summary(

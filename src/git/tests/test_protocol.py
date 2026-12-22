@@ -89,6 +89,26 @@ async def test_list_tools_matches_wire_snapshot():
     assert tools == expected
 
 
+async def test_repo_program_tools_do_not_advertise_read_only():
+    # #6019: git_status and the diff tools refresh the index, which runs the
+    # core.fsmonitor and clean-filter programs a repository's configuration
+    # names, so clients must not be told these tools are read-only.
+    async with connect(None) as session:
+        tools = {
+            tool["name"]: tool for tool in wire(await session.list_tools())["tools"]
+        }
+    for name in (
+        "git_status",
+        "git_diff_unstaged",
+        "git_diff_staged",
+        "git_diff",
+        "git_diff_summary",
+    ):
+        assert tools[name]["annotations"].get("readOnlyHint") is not True, name
+    for name in ("git_log", "git_show", "git_branch", "git_remote"):
+        assert tools[name]["annotations"]["readOnlyHint"] is True, name
+
+
 async def test_list_tools_names_in_order():
     async with connect(None) as session:
         tools = wire(await session.list_tools())["tools"]

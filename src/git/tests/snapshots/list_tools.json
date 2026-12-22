@@ -18,7 +18,6 @@
         "title": "statusArguments"
       },
       "annotations": {
-        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
@@ -49,7 +48,6 @@
         "title": "diff_unstagedArguments"
       },
       "annotations": {
-        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
@@ -80,7 +78,6 @@
         "title": "diff_stagedArguments"
       },
       "annotations": {
-        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
@@ -117,7 +114,6 @@
         "title": "diffArguments"
       },
       "annotations": {
-        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
@@ -232,7 +228,6 @@
         "title": "DiffSummary"
       },
       "annotations": {
-        "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
