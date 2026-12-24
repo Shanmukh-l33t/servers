@@ -8,6 +8,7 @@ import pytest
 from conftest import connect, make_repo, wire
 from git.exc import BadName
 from mcp.server import Server
+from mcp.server.mcpserver.exceptions import ToolError
 
 from mcp_server_git.server import (
     OUTPUT_CONFIG,
@@ -846,6 +847,46 @@ def test_git_show_tree_object_spec(test_repository):
     result = git_show(test_repository, "HEAD:")
 
     assert result == "logic/\ntest.txt"
+
+
+def _add_unconfigured_gitlink(repo: git.Repo, tmp_path: Path) -> str:
+    """Commit a 160000 gitlink with no matching submodule config."""
+    sub = git.Repo.init(tmp_path / "sub")
+    (Path(sub.working_dir) / "s.txt").write_text("s")
+    sub.index.add(["s.txt"])
+    sha = sub.index.commit("sub commit").hexsha
+    sub.close()
+    repo.git.update_index("--add", "--cacheinfo", f"160000,{sha},sub")
+    repo.index.commit("add gitlink")
+    return sha
+
+
+def test_git_show_gitlink_entry_raises_tool_error(test_repository, tmp_path):
+    # #6022: a gitlink with no configured submodule name fell through to
+    # repo.commit() and raised AttributeError from Submodule.__repr__.
+    sha = _add_unconfigured_gitlink(test_repository, tmp_path)
+
+    with pytest.raises(ToolError, match=f"entry pointing at commit {sha}"):
+        git_show(test_repository, "HEAD:sub")
+
+
+@pytest.mark.anyio
+async def test_git_show_gitlink_is_reported_as_error_result(test_repository, tmp_path):
+    sha = _add_unconfigured_gitlink(test_repository, tmp_path)
+
+    async with connect(None) as session:
+        result = wire(
+            await session.call_tool(
+                "git_show",
+                {"repo_path": str(test_repository.working_dir), "revision": "HEAD:sub"},
+            )
+        )
+
+    assert result["isError"] is True
+    assert (
+        f"gitlink (submodule) entry pointing at commit {sha}"
+        in result["content"][0]["text"]
+    )
 
 
 # Tests for validate_repo_path (repository scoping security fix)

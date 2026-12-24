@@ -836,6 +836,14 @@ def git_show(repo: git.Repo, revision: str) -> str:
         return "\n".join(
             f"{item.name}/" if isinstance(item, git.Tree) else item.name for item in obj
         )
+    if isinstance(obj, git.Submodule):
+        # A gitlink entry, with or without a configured submodule name. Falling
+        # through to repo.commit() raises AttributeError from GitPython's
+        # Submodule repr instead of a reported tool error (#6022).
+        raise ToolError(
+            f"'{revision}' is a gitlink (submodule) entry pointing at commit "
+            f"{obj.hexsha}; git_show reads commits, trees and blobs, not submodule links"
+        )
     commit = repo.commit(revision)
     message = commit.message
     if isinstance(message, bytes):  # pragma: no cover
